@@ -2,6 +2,9 @@
 library(ggplot2)
 library(data.table)
 library(dplyr)
+library(lme4)
+library(lmerTest)
+library(emmeans)
 source(file.path("R","00-utils","utils.R"))
 
 
@@ -285,29 +288,59 @@ Crecovery_PC[,.(mn_yrs = mean(NumYears2recovery),
 #SBS: Figure 6A ----
 LineValue_SL <- mean(SL_preharvest$MgHa_pre) #mean of SBS pre-harvest MgHa
 
-MSL_trees_dc[,`:=`(Unit = as.factor(Unit),
+# Table 1 convergence - linear models of difference between treatments over time ----------
+# SBS ------
+MSL_trees_sl[,`:=`(Unit = as.factor(Unit),
+                   Treatment = as.factor(Treatment),
                    TSH = Year - 1992)]
-model1 <- lmer(MgHa ~ Treatment * Year + (1 | Unit), 
-               data = MSL_trees_dc)
+#model1 <- lmer(MgHa ~ Treatment * TSH + (1 + TSH | Unit), 
+ #              data = MSL_trees_sl)
+model1 <- lmer(MgHa ~ Treatment * TSH + (1 | Unit), 
+               data = MSL_trees_sl)
+anova(model1)
+#when do they converge - Post-hoc comparisons at each year
+years_to_test <- unique(MSL_trees_sl$TSH)
+results <- data.frame(Year = numeric(), 
+                      heavy_no = numeric(),
+                      heavy_med = numeric(),
+                      light_med = numeric())
 
-TSH_range <- seq(min(MSL_trees_dc$Year), max(MSL_trees_dc$Year), length.out = 100)
+for (yr in years_to_test) {
+  emmeans_res <- emmeans(model1, pairwise ~ Treatment | TSH, at = list(TSH = yr))
+  hn <- summary(emmeans_res$contrasts)$p.value[1]  #heavy vs light/no
+  hm <- summary(emmeans_res$contrasts)$p.value[2]  #heavy vs med
+  lmd <- summary(emmeans_res$contrasts)$p.value[3]  #light/no vs.med
+  results <- rbind(results, data.frame(Year = yr, heavy_no = hn,
+                                       heavy_med = hm,
+                                       light_med = lmd))
+}
+results_dt <- data.table(results)
+setkey(results_dt, Year)
 
-preds <- emmeans(model1, ~ Treatment * Year, at = list(TSH = TSH_range),
-                 lmer.df = "satterthwaite") %>%
-  as.data.frame() %>%
-  rename(MgHa = emmean, lower = asymp.LCL, upper = asymp.UCL) %>%
-  mutate(Year = TSH + 1992)
+# Find the first year where p > 0.05
+heavy_light_same <- results_dt[heavy_no > 0.05, min(Year)] 
+heavy_med_same <- results_dt[heavy_med > 0.05, min(Year)] 
+light_med_same <- results_dt[light_med > 0.05, min(Year)] 
 
-ggplot(NULL,
+
+# SBS Figure 6A - mixed-model predictions ----
+prediction_years <- seq(min(MSL_trees_sl$Year),
+                        max(MSL_trees_sl$Year),
+                        length.out = 100)
+model_predictions <- as.data.frame(confint(
+  emmeans(model1,
+          ~ Treatment | TSH,
+          at = list(TSH = prediction_years - 1992))
+))
+model_predictions$MgHa <- model_predictions$emmean
+model_predictions$Year <- model_predictions$TSH + 1992
+
+p_sbs <- ggplot(NULL,
        aes(x = Year, y = MgHa, fill = Treatment, group = Treatment)) +
-  geom_ribbon(
-    data = preds,
-    aes(ymin = lower, ymax = upper),
-    alpha = 0.1,
-    linetype = "solid",
-    color = "grey"
-  ) +
-  geom_line(data = preds, aes(col = Treatment), size = 1.2) +
+  geom_ribbon(data = model_predictions,
+              aes(ymin = lower.CL, ymax = upper.CL),
+              alpha = 0.15, colour = NA) +
+  geom_line(data = model_predictions, aes(col = Treatment), linewidth = 1.2) +
   scale_colour_manual(
     values = c("#6C4191", "#66BBBB", "#DD4444"),
     breaks = c("light/no", "med", "heavy"),
@@ -321,7 +354,7 @@ ggplot(NULL,
   coord_cartesian(ylim = c(0, 160), xlim = c(1990, 2087)) +
   labs(
     x = "Year",
-    y = "Live carbon (Mg/ha)",
+    y = expression("Live carbon (Mg " * ha^{-1} * ")"),
     col = "Treatment",
     fill = "Treatment",
     shape = "Treatment"
@@ -339,108 +372,131 @@ ggplot(NULL,
   ) +
   annotate("segment", x = 1985, xend = 2092, y = LineValue_SL,
            yend = LineValue_SL, color = "gray", lty = 2, size = 1.2) +
-  theme(legend.position = "bottom")
+  theme(
+    text = element_text(size = 14),
+    legend.position = "bottom"
+  )
 
-
-
-ggplot(NULL,
-       aes(x = Year, y = MgHa, fill = Treatment, group = Treatment)) +
-  geom_line(data = MSL_trees_sl_sum_ty, aes(col = Treatment), size = 1.2) +
-  #scale_x_continuous(breaks = seq(0, 28, by = 2), expand = expansion(mult = c(0, 0.05))) +
-  scale_colour_manual(
-    values = c("#6C4191", "#66BBBB", "#DD4444"),
-    breaks = c("light/no", "med", "heavy"),
-    labels = c("High retention", "Medium retention", "Low retention")
-  ) +
-  scale_fill_manual(
-    values = c("#6C4191", "#66BBBB", "#DD4444"),
-    breaks = c("light/no", "med", "heavy"),
-    labels = c("High retention", "Medium retention", "Low retention")
-  ) +
-  coord_cartesian(ylim = c(0, 160), xlim = c(1990,2087)) +
-  labs(
-    x = "Year",
-    y = "Live carbon (Mg/ha)",
-    col = "Treatment",
-    fill = "Treatment",
-    shape = "Treatment"
-  ) +
-  geom_ribbon(
-    data = MSL_trees_sl_sum_ty,
-    aes(ymin = MgHa - ci, ymax = MgHa + ci),
-    alpha = 0.1,
-    linetype = "solid",
-    color = "grey"
-  ) +
-  geom_point(
-    data = FSL_trees_sl,
-    aes(shape = Treatment),
-    size = 1 ,
-    position = position_dodge(width = 3)
-  )+
-  scale_shape_manual(
-    values = c(24, 23, 21),
-    breaks = c("light/no", "med", "heavy"),
-    labels = c("High retention", "Medium retention", "Low retention")
-  )+
-  annotate("segment", x = 1985, xend = 2092, y = LineValue_SL, 
-           yend = LineValue_SL, color = "gray", lty = 2, size = 1.2)+
-  theme(legend.position = "bottom")
-
-ggsave(filename = "SBS_live_trees_carbonRecovery.jpg",
-       path = file.path(out_path), device='jpeg', dpi=1000)
+ggsave(plot = p_sbs,
+  filename = "SBS_live_trees_carbonRecovery_model_predictions.jpg",
+  path = file.path(out_path), device = "jpeg", width = 10, height = 7,
+  units = "in", dpi = 1000, quality = 100)
 
 
 #ICH Figure 6B ----
+
+# ICH -----
+MSL_trees_dc[,`:=`(Unit = as.factor(Unit),
+                   TSH = Year - 1992)]
+model1 <- lmer(MgHa ~ Treatment * TSH + (1 | Unit), 
+               data = MSL_trees_dc)
+
+anova(model1)
+
+#when do they converge - Post-hoc comparisons at each year
+years_to_test <- sort(unique(MSL_trees_dc$TSH))
+results <- data.frame(Year = numeric(),
+                      cc_hr = numeric(),
+                      cc_lr = numeric(),
+                      cc_nh = numeric(),
+                      hr_lr = numeric(),
+                      hr_nh = numeric(),
+                      lr_nh = numeric())
+
+for (yr in years_to_test) {
+  emmeans_res <- emmeans(model1, pairwise ~ Treatment | TSH, at = list(TSH = yr))
+  ch <- summary(emmeans_res$contrasts)$p.value[1]  #cc v hr
+  cl <- summary(emmeans_res$contrasts)$p.value[2]  #
+  cn <- summary(emmeans_res$contrasts)$p.value[3]  #
+  hl <- summary(emmeans_res$contrasts)$p.value[4]  #
+  hn <- summary(emmeans_res$contrasts)$p.value[5]  #
+  ln <- summary(emmeans_res$contrasts)$p.value[6]  #
+  results <- rbind(results, data.frame(Year = yr, cc_hr = ch,
+                                       cc_lr = cl,
+                                       cc_nh = cn,
+                                       hr_lr = hl,
+                                       hr_nh = hn,
+                                       lr_nh = ln))
+}
+results_dt <- data.table(results)
+setkey(results_dt, Year)
+# Find the first year where p > 0.05
+# Find the first year where p > 0.05
+cc_hr <- results_dt[cc_hr > 0.05, min(Year)] 
+cc_lr <- results_dt[cc_lr > 0.05, min(Year)] 
+cc_nh <- results_dt[cc_nh > 0.05, min(Year)] 
+hr_lr <- results_dt[hr_lr > 0.05, min(Year)] 
+hr_nh <- results_dt[hr_nh > 0.05, min(Year)] 
+lr_nh <- results_dt[lr_nh > 0.05, min(Year)] 
+
 LineValue_DC <- mean(Baseline_DC$MgHa_obs)
 
-ggplot(NULL,
+# ICH Figure 6B - mixed-model predictions ----
+prediction_years_dc <- seq(min(MSL_trees_dc$Year),
+                           max(MSL_trees_dc$Year),
+                           length.out = 100)
+model_predictions_dc <- as.data.frame(confint(
+  emmeans(model1,
+          ~ Treatment | TSH,
+          at = list(TSH = prediction_years_dc - 1992))
+))
+model_predictions_dc$MgHa <- model_predictions_dc$emmean
+model_predictions_dc$Year <- model_predictions_dc$TSH + 1992
+model_predictions_dc <- model_predictions_dc[
+  model_predictions_dc$Treatment != "CC" | model_predictions_dc$Year <= 2030,
+]
+
+p1 <- ggplot(NULL,
        aes(x = Year, y = MgHa, fill = Treatment, group = Treatment)) +
-  geom_line(data = MSL_trees_dc_sum, aes(col = Treatment), size = 1.2) +
+  geom_ribbon(data = model_predictions_dc,
+              aes(ymin = lower.CL, ymax = upper.CL),
+              alpha = 0.15, colour = NA) +
+  geom_line(data = model_predictions_dc, aes(col = Treatment), linewidth = 1.2) +
   scale_color_manual(
-    values = c("#F0C808","#6C4191", "#66BBBB", "#DD4444"),
-    breaks = c("NH","LR", "HR", "CC"),
-    labels = c("No harvest","High retention", "Medium retention", "No retention")
+    values = c("#F0C808", "#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
   ) +
   scale_fill_manual(
-    values = c("#F0C808","#6C4191", "#66BBBB", "#DD4444"),
-    breaks = c("NH","LR", "HR", "CC"),
-    labels = c("No harvest","High retention", "Medium retention", "No retention")
+    values = c("#F0C808", "#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
   ) +
   coord_cartesian(ylim = c(0, 250)) +
   labs(
     x = "Year",
-    y = "Live carbon (Mg/ha)",
+    y = expression("Live carbon (Mg " * ha^{-1} * ")"),
     col = "Treatment",
     fill = "Treatment",
     shape = "Treatment"
   ) +
-  geom_ribbon(
-    data = MSL_trees_dc_sum,
-    aes(ymin = MgHa - ci, ymax = MgHa + ci),
-    alpha = 0.1,
-    linetype = "solid",
-    color = "grey"
-  ) +
   geom_point(
     data = FSL_trees_dc,
     aes(shape = Treatment),
-    size = 1 ,
+    size = 1,
     position = position_dodge(width = 3)
-  )+
+  ) +
   scale_shape_manual(
     values = c(24, 23, 21, 25),
-    breaks = c("NH","LR", "HR", "CC"),
-    labels = c("No harvest","High retention", "Medium retention", "No retention")
-  )+
-  annotate("segment", x = 1992, xend = 2092, y = LineValue_DC, 
-           yend = LineValue_DC, color = "gray", lty = 2, size = 1.2)+
-  theme(legend.position = "bottom")+
-  guides(color = guide_legend(title.position = "top", title.hjust = 0.5))+
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
+  ) +
+  annotate("segment", x = 1992, xend = 2092, y = LineValue_DC,
+           yend = LineValue_DC, color = "gray", lty = 2, size = 1.2) +
+  theme(
+    text = element_text(size = 20),
+    legend.position = "bottom"
+  ) +
+  guides(color = guide_legend(title.position = "top", title.hjust = 0.5)) +
   guides(color = guide_legend(override.aes = list(size = 5)))
 
-ggsave(filename = "ICH_live_trees_carbonRecovery.jpg",
-       path = file.path(out_path), device='jpeg', dpi=1000)
+ggsave(plot = p1,
+  filename = "ICH_live_trees_carbonRecovery_model_predictions.jpg",
+  path = file.path(out_path), device = "jpeg", width = 10, height = 7,
+  units = "in", dpi = 1000, quality = 100)
+
+
+
 
 # Figure S2-1
 ggplot(NULL,
