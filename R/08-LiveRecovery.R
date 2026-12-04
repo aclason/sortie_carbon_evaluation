@@ -388,6 +388,7 @@ ggsave(plot = p_sbs,
 # ICH -----
 MSL_trees_dc[,`:=`(Unit = as.factor(Unit),
                    TSH = Year - 1992)]
+MSL_trees_dc <- MSL_trees_dc[Year > 1992]
 model1 <- lmer(MgHa ~ Treatment * TSH + (1 | Unit), 
                data = MSL_trees_dc)
 
@@ -405,12 +406,12 @@ results <- data.frame(Year = numeric(),
 
 for (yr in years_to_test) {
   emmeans_res <- emmeans(model1, pairwise ~ Treatment | TSH, at = list(TSH = yr))
-  ch <- summary(emmeans_res$contrasts)$p.value[1]  #cc v hr
-  cl <- summary(emmeans_res$contrasts)$p.value[2]  #
-  cn <- summary(emmeans_res$contrasts)$p.value[3]  #
-  hl <- summary(emmeans_res$contrasts)$p.value[4]  #
-  hn <- summary(emmeans_res$contrasts)$p.value[5]  #
-  ln <- summary(emmeans_res$contrasts)$p.value[6]  #
+  ch <- summary(emmeans_res$contrasts)$p.value[1]  #cc v heavy removal (HR)
+  cl <- summary(emmeans_res$contrasts)$p.value[2]  #cc v low removal (LR)
+  cn <- summary(emmeans_res$contrasts)$p.value[3]  #cc v no harvest (NH)
+  hl <- summary(emmeans_res$contrasts)$p.value[4]  #heavy removal (HR) v low removal (LR)
+  hn <- summary(emmeans_res$contrasts)$p.value[5]  #heavy removal (HR) v no harvest (NH)
+  ln <- summary(emmeans_res$contrasts)$p.value[6]  #low removal (LR) v no harvest (NH)
   results <- rbind(results, data.frame(Year = yr, cc_hr = ch,
                                        cc_lr = cl,
                                        cc_nh = cn,
