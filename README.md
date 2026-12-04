@@ -1,9 +1,10 @@
-# sortie_carbonExtensionNote
+# sortie_carbon_evaluation
 
-Include the code and data required to run analyses for the Publication: Predicting carbon recovery 
-after partial harvest in BC: Evaluating SORTIE in Sub-Boreal Spruce and Interior Cedar Hemlock.
+Includes the code and data required to run analyses for the Publication: Forecasting carbon recovery after variable retention harvests 
+using SORTIE-ND and long-term silviculture experiments.
 
 To run code, please download SummitLakeData and DataCreekData packages, as well as 
-the rsortie, treeCalcs, and sortieCarbon [maybe merge sortieCarbon into treeCalcs or rsortie?] from:
+the rsortie, treeCalcs, and sortieCarbon from:
 
-Data required to initiate and validate model runs can be found at: [Zenedo]
+
+Model runs and outputs produced up to step 6 of analysis can be found at: https://zenodo.org/records/24840071 
