@@ -15,6 +15,9 @@ out_path <- "05_out_analysis"
 MSD_trees_sl <- readRDS(file.path(in_path,"MSD_trees_sl.RDS"))
 FSD_trees_sl <- readRDS(file.path(in_path,"FSD_trees_sl.RDS"))
 
+MSD_trees_dc <- readRDS(file.path(in_path,"MSD_trees_dc.RDS"))
+FSD_trees_dc <- readRDS(file.path(in_path,"FSD_trees_dc.RDS")) 
+FSD_trees_dc[, State := "Dead"]
 
 # SBS -------------------------------------------------------------------------------------------
 MFD_trees_sl <- merge(FSD_trees_sl, MSD_trees_sl, by = c("Unit","Treatment","Year","State"),
@@ -210,6 +213,76 @@ ggplot(NULL,
 ggsave(filename = "SBS_dead_tr_yr_overtime.png",plot = last_plot(), width = 7.91, height = 5.61,
        units = "in", path = file.path(out_path), device='png', dpi=1200)
 
+
+
+# updated Figure 8A ------------------------------------------
+
+MSD_trees_sl[,`:=`(Unit = as.factor(Unit),
+                   Treatment = as.factor(Treatment),
+                   TSH = Year - 1992)]
+
+model1 <- lmer(MgHa ~ Treatment * TSH + (1 | Unit), 
+               data = MSD_trees_sl)
+
+
+prediction_years <- seq(min(MSD_trees_sl$Year),
+                        max(MSD_trees_sl$Year),
+                        length.out = 100)
+model_predictions <- as.data.frame(confint(
+  emmeans(model1,
+          ~ Treatment | TSH,
+          at = list(TSH = prediction_years - 1992))
+))
+model_predictions$MgHa <- model_predictions$emmean
+model_predictions$Year <- model_predictions$TSH + 1992
+
+p_sbs <- ggplot(NULL,
+       aes(x = Year, y = MgHa, fill = Treatment, group = Treatment)) +
+  geom_ribbon(data = model_predictions,
+              aes(ymin = lower.CL, ymax = upper.CL),
+              alpha = 0.15, colour = NA) +
+  geom_line(data = model_predictions, aes(col = Treatment), linewidth = 1.2) +
+  scale_colour_manual(
+    values = c("#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("light/no", "med", "heavy"),
+    labels = c("High retention", "Medium retention", "Low retention")
+  ) +
+  scale_fill_manual(
+    values = c("#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("light/no", "med", "heavy"),
+    labels = c("High retention", "Medium retention", "Low retention")
+  ) +
+  coord_cartesian(ylim = c(0, 35), xlim = c(1990, 2087)) +
+  labs(
+    x = "Year",
+    y = "Dead standing carbon (Mg·ha⁻¹)",
+    col = "Treatment",
+    fill = "Treatment",
+    shape = "Treatment"
+  ) +
+  geom_point(
+    data = FSD_trees_sl,
+    aes(shape = Treatment),
+    size = 1,
+    position = position_dodge(width = 3)
+  ) +
+  scale_shape_manual(
+    values = c(24, 23, 21),
+    breaks = c("light/no", "med", "heavy"),
+    labels = c("High retention", "Medium retention", "Low retention")
+  ) +
+  theme(
+    text = element_text(size = 14),
+    legend.position = "bottom"
+  )
+
+ggsave(plot = p_sbs,
+  filename = "SBS_dead_trees_carbonRecovery_model_predictions.jpg",
+  path = file.path(out_path), device = "jpeg", width = 10, height = 7,
+  units = "in", dpi = 1000, quality = 100)
+
+
+
   #FSD_trees_sl_sp_sum <- Rmisc::summarySE(FSD_trees_sl_sp[Species == "Bl"|
  #                                                         Species == "Sx"],
   #                                      measurevar = "MgUnit", 
@@ -319,9 +392,6 @@ tost_results
 
 
 # ICH ----------------------------------------------------------------------------------------
-MSD_trees_dc <- readRDS(file.path(in_path,"MSD_trees_dc.RDS"))
-FSD_trees_dc <- readRDS(file.path(in_path,"FSD_trees_dc.RDS")) 
-FSD_trees_dc[, State := "Dead"]
 
 MFD_trees_dc <- merge(FSD_trees_dc, MSD_trees_dc, by = c("Unit","Year","State"),
                       all.x = TRUE)
@@ -430,6 +500,71 @@ ggplot(NULL,
 
 ggsave(filename = "ICH_dead_tr_yr_overtime.png",plot = last_plot(), width = 7.91, height = 5.61,
        units = "in", path = file.path(out_path), device='png', dpi=1200)
+
+
+#new Figure 8B ---------------------------------------------------
+MSD_trees_dc[,`:=`(Unit = as.factor(Unit),
+                   TSH = Year - 1992)]
+model1 <- lmer(MgHa ~ Treatment * TSH + (1 | Unit), 
+               data = MSD_trees_dc)
+prediction_years_dc <- seq(min(MSD_trees_dc$Year),
+                           max(MSD_trees_dc$Year),
+                           length.out = 100)
+model_predictions_dc <- as.data.frame(confint(
+  emmeans(model1,
+          ~ Treatment | TSH,
+          at = list(TSH = prediction_years_dc - 1992))
+))
+model_predictions_dc$MgHa <- model_predictions_dc$emmean
+model_predictions_dc$Year <- model_predictions_dc$TSH + 1992
+
+p1 <- ggplot(NULL,
+       aes(x = Year, y = MgHa, fill = Treatment, group = Treatment)) +
+  geom_ribbon(data = model_predictions_dc,
+              aes(ymin = lower.CL, ymax = upper.CL),
+              alpha = 0.15, colour = NA) +
+  geom_line(data = model_predictions_dc, aes(col = Treatment), linewidth = 1.2) +
+  scale_color_manual(
+    values = c("#F0C808", "#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
+  ) +
+  scale_fill_manual(
+    values = c("#F0C808", "#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
+  ) +
+  coord_cartesian(ylim = c(0, 50)) +
+  labs(
+    x = "Year",
+    y = "Dead standing carbon (Mg·ha⁻¹)",
+    col = "Treatment",
+    fill = "Treatment",
+    shape = "Treatment"
+  ) +
+  geom_point(
+    data = FSD_trees_dc,
+    aes(shape = Treatment),
+    size = 1,
+    position = position_dodge(width = 3)
+  ) +
+  scale_shape_manual(
+    values = c(24, 23, 21, 25),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
+  ) +
+  theme(
+    text = element_text(size = 20),
+    legend.position = "bottom"
+  ) +
+  guides(color = guide_legend(title.position = "top", title.hjust = 0.5)) +
+  guides(color = guide_legend(override.aes = list(size = 5)))
+
+ggsave(plot = p1,
+  filename = "ICH_dead_trees_carbonRecovery_model_predictions.jpg",
+  path = file.path(out_path), device = "jpeg", width = 10, height = 7,
+  units = "in", dpi = 1000, quality = 100)
+
 
 #Stats -------------------------------------------------------------------------
 years <- c(1992, 1993, 2010, 2018, 2022, "All Years")
