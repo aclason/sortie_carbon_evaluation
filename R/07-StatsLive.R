@@ -92,8 +92,8 @@ ggsave(filename = "SBS_live_fit.png", width = 7.91, height = 5.61,
 sp_incl <- c("Sx","Bl")
 ggplot(NULL,
        aes(x = Year, y = MgHa, fill = Treatment, group = Treatment)) +
-  geom_line(data = MSL_trees_sl_sp_sum[Species %in% sp_incl], 
-            aes(col = Treatment), size = 1.8) +
+  geom_smooth(data = MSL_trees_sl_sp_sum[Species %in% sp_incl], 
+            aes(col = Treatment), size = 1.8, method = "lm") +
   scale_colour_manual(
     values = c("#6C4191", "#66BBBB", "#DD4444"),
     breaks = c("light/no", "med", "heavy"),
@@ -122,12 +122,13 @@ ggplot(NULL,
     size = 2 ,
     position = position_dodge(width = 1)
   )+
-  geom_line(
-    data = MSL_trees_sl_sp[Species %in% sp_incl],
-    aes(group = Unit, color = Treatment),
-    alpha = 0.3,
-    size = 0.8
-  ) +
+  #geom_smooth(
+  #  data = MSL_trees_sl_sp[Species %in% sp_incl],
+  #  aes(group = Unit, color = Treatment, alpha = 0.1),
+  #  size = 0.8,
+  #  method = "lm",
+  #  alpha = 0.1
+  #) +
   scale_shape_manual(
     values = c(24, 23, 21),
     breaks = c("light/no", "med", "heavy"),
@@ -140,6 +141,98 @@ ggplot(NULL,
     linetype = guide_legend(override.aes = list(size = 5)))
 ggsave(filename = "SBS_live_trees_sp_tr_bl_sx.jpg",
        path = file.path(out_path), device='jpeg', dpi=1000)
+
+# Figure 4 - species-specific mixed-model predictions -----------------------
+MSL_trees_sl_sp[,`:=`(Unit = as.factor(Unit),
+                   Treatment = as.factor(Treatment),
+                   TSH = Year - 1992)]
+model_species <- lmer(
+  MgHa ~ Treatment * TSH * Species + (1 | Unit),
+  data = MSL_trees_sl_sp
+)
+sp_incl <- c("Sx","Bl")
+
+prediction_years <- seq(min(MSL_trees_sl_sp$Year),
+                        max(MSL_trees_sl_sp$Year),
+                        length.out = 100)
+model_predictions_sl_sp <- as.data.frame(confint(
+  emmeans(
+    model_species,
+    ~ Species * Treatment| TSH,
+    at = list(
+      TSH = prediction_years - 1992,
+      Species = sp_incl
+    ),
+    lmer.df = "asymptotic"
+  )
+))
+model_predictions_sl_sp$MgHa <- model_predictions_sl_sp$emmean
+model_predictions_sl_sp$Year <- model_predictions_sl_sp$TSH + 1992
+
+p_sbs_species_model <- ggplot(
+  model_predictions_sl_sp,
+  aes(x = Year, y = MgHa, fill = Treatment, group = Treatment)
+) +
+ # geom_ribbon(
+ #   aes(ymin = lower.CL, ymax = upper.CL),
+  #  alpha = 0.15,
+  #  colour = NA
+  #) +
+  geom_line(aes(colour = Treatment), linewidth = 1.2) +
+  facet_wrap(
+    ~ Species,
+    labeller = as_labeller(c("Bl" = "Subalpine fir", "Sx" = "Hybrid spruce"))
+  ) +
+  geom_point(
+    data = FSL_trees_sl_sp[Species %in% sp_incl],
+    aes(shape = Treatment),
+    size = 1.5,
+    position = position_dodge(width = 1)
+  ) +
+  scale_colour_manual(
+    values = c("#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("light/no", "med", "heavy"),
+    labels = c("High retention", "Medium retention", "Low retention")
+  ) +
+  scale_fill_manual(
+    values = c("#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("light/no", "med", "heavy"),
+    labels = c("High retention", "Medium retention", "Low retention")
+  ) +
+  scale_shape_manual(
+    values = c(24, 23, 21),
+    breaks = c("light/no", "med", "heavy"),
+    labels = c("High retention", "Medium retention", "Low retention")
+  ) +
+  coord_cartesian(ylim = c(0, 120)) +
+  labs(
+    x = "Year",
+    y = "Live carbon (Mg·ha⁻¹)",
+    colour = "Treatment",
+    fill = "Treatment",
+    shape = "Treatment"
+  ) +
+
+  theme(
+    text = element_text(size = 14),
+    legend.position = "bottom"
+  ) +
+  guides(
+    colour = guide_legend(title.position = "top", title.hjust = 0.5),
+    shape = guide_legend(override.aes = list(size = 5))
+  )
+
+ggsave(
+  plot = p_sbs_species_model,
+  filename = "SBS_live_trees_sp_tr_bl_sx_model_predictions.jpg",
+  path = file.path(out_path),
+  device = "jpeg",
+  width = 10,
+  height = 7,
+  units = "in",
+  dpi = 1000,
+  quality = 100
+)
 
 
 
@@ -472,6 +565,186 @@ ggplot(NULL,
     linetype = guide_legend(override.aes = list(size = 5)))
 ggsave(filename = "ICH_live_trees_sp_tr_hw.jpg",
        path = file.path(out_path), device='jpeg', dpi=1000)
+
+# ICH species-specific mixed-model predictions -------------------------------
+MSL_trees_dc_sp[, `:=`(
+  Unit = as.factor(Unit),
+  Treatment = as.factor(Treatment),
+  TSH = Year - 1992
+)]
+model_species_dc <- lmer(
+  MgHa ~ Treatment * TSH * Species + (1 | Unit),
+  data = MSL_trees_dc_sp
+)
+
+sp_incl_dc <- c("Cw", "Ba", "Sx", "Pl")
+prediction_years_dc_sp <- seq(
+  min(MSL_trees_dc_sp$Year),
+  max(MSL_trees_dc_sp$Year),
+  length.out = 100
+)
+model_predictions_dc_sp <- as.data.frame(confint(
+  emmeans(
+    model_species_dc,
+    ~ Species * Treatment | TSH,
+    at = list(
+      TSH = prediction_years_dc_sp - 1992,
+      Species = sp_incl_dc
+    ),
+    lmer.df = "asymptotic"
+  )
+))
+model_predictions_dc_sp$MgHa <- model_predictions_dc_sp$emmean
+model_predictions_dc_sp$Year <- model_predictions_dc_sp$TSH + 1992
+model_predictions_dc_sp <- model_predictions_dc_sp[
+  model_predictions_dc_sp$Treatment != "CC" |
+    model_predictions_dc_sp$Year <= 2030,
+]
+
+p_ich_species_model <- ggplot(
+  model_predictions_dc_sp[model_predictions_dc_sp$Year > 1992,],
+  aes(x = Year, y = MgHa, fill = Treatment, group = Treatment)
+) +
+  geom_line(aes(colour = Treatment), linewidth = 1.2) +
+  geom_point(
+    data = FSL_trees_dc_sp[Species %in% sp_incl_dc & Year > 1992],
+    aes(shape = Treatment),
+    size = 1.5,
+    position = position_dodge(width = 1)
+  ) +
+  scale_colour_manual(
+    values = c("#F0C808", "#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
+  ) +
+  scale_fill_manual(
+    values = c("#F0C808", "#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
+  ) +
+  scale_shape_manual(
+    values = c(24, 23, 21, 25),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
+  ) +
+  coord_cartesian(ylim = c(0, 100)) +
+  labs(
+    x = "Year",
+    y = "Live carbon (Mg·ha⁻¹)",
+    colour = "Treatment",
+    fill = "Treatment",
+    shape = "Treatment"
+  ) +
+  facet_wrap(
+    ~ Species,
+    labeller = as_labeller(c(
+      #"Hw" = "Western hemlock",
+      "Cw" = "Western cedar",
+      "Ba" = "Amabilis fir",
+      "Sx" = "Hybrid spruce",
+      "Pl" = "Lodgepole pine"
+    ))
+  ) +
+  theme(
+    text = element_text(size = 14),
+    legend.position = "bottom"
+  ) +
+  guides(
+    colour = guide_legend(title.position = "top", title.hjust = 0.5),
+    shape = guide_legend(override.aes = list(size = 5))
+  )
+
+ggsave(
+  plot = p_ich_species_model,
+  filename = "ICH_live_trees_sp_model_predictions.jpg",
+  path = file.path(out_path),
+  device = "jpeg",
+  width = 10,
+  height = 7,
+  units = "in",
+  dpi = 1000,
+  quality = 100
+)
+
+sp_incl_dc <- c("Hw")
+prediction_years_dc_sp <- seq(
+  min(MSL_trees_dc_sp$Year),
+  max(MSL_trees_dc_sp$Year),
+  length.out = 100
+)
+model_predictions_dc_sp <- as.data.frame(confint(
+  emmeans(
+    model_species_dc,
+    ~ Species * Treatment | TSH,
+    at = list(
+      TSH = prediction_years_dc_sp - 1992,
+      Species = sp_incl_dc
+    ),
+    lmer.df = "asymptotic"
+  )
+))
+model_predictions_dc_sp$MgHa <- model_predictions_dc_sp$emmean
+model_predictions_dc_sp$Year <- model_predictions_dc_sp$TSH + 1992
+model_predictions_dc_sp <- model_predictions_dc_sp[
+  model_predictions_dc_sp$Treatment != "CC" |
+    model_predictions_dc_sp$Year <= 2030,
+]
+
+
+p_ich_species_model <- ggplot(
+  model_predictions_dc_sp[model_predictions_dc_sp$Year > 1992,],
+  aes(x = Year, y = MgHa, fill = Treatment, group = Treatment)
+) +
+  geom_line(aes(colour = Treatment), linewidth = 1.2) +
+  geom_point(
+    data = FSL_trees_dc_sp[Species %in% sp_incl_dc & Year > 1992],
+    aes(shape = Treatment),
+    size = 1.5,
+    position = position_dodge(width = 1)
+  ) +
+  scale_colour_manual(
+    values = c("#F0C808", "#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
+  ) +
+  scale_fill_manual(
+    values = c("#F0C808", "#6C4191", "#66BBBB", "#DD4444"),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
+  ) +
+  scale_shape_manual(
+    values = c(24, 23, 21, 25),
+    breaks = c("NH", "LR", "HR", "CC"),
+    labels = c("No harvest", "High retention", "Medium retention", "No retention")
+  ) +
+  coord_cartesian(ylim = c(0, 225)) +
+  labs(
+    x = "Year",
+    y = "Live carbon (Mg·ha⁻¹)",
+    colour = "Treatment",
+    fill = "Treatment",
+    shape = "Treatment"
+  ) +
+  facet_wrap(c("Species"),
+             labeller = as_labeller(c("Hw" = "Western hemlock")))+
+  #+
+  theme(
+    text = element_text(size = 14),
+    legend.position = "bottom"
+  ) +
+  guides(
+    colour = guide_legend(title.position = "top", title.hjust = 0.5),
+    shape = guide_legend(override.aes = list(size = 5))
+  )
+ggsave(filename = "ICH_live_trees_sp_model_predictions_hw.jpg",
+       path = file.path(out_path),
+  device = "jpeg",
+  width = 10,
+  height = 7,
+  units = "in",
+  dpi = 1000,
+  quality = 100)
+
 
 
 # Stats ----
